@@ -1,0 +1,194 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened helper primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidQuestion(data) {
+      return data.keys().hasAll([
+          'orderNumber',
+          'studentName',
+          'isAnonymous',
+          'topicTag',
+          'questionText',
+          'isAnswered',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'orderNumber',
+          'studentName',
+          'isAnonymous',
+          'topicTag',
+          'questionText',
+          'isAnswered',
+          'doctorNote',
+          'createdAt'
+        ])
+        && data.orderNumber is int
+        && data.orderNumber >= 1
+        && data.orderNumber <= 100000
+        && data.studentName is string
+        && data.studentName.size() >= 1
+        && data.studentName.size() <= 80
+        && data.isAnonymous is bool
+        && (!data.isAnonymous || data.studentName == 'ไม่ประสงค์ออกนาม')
+        && data.topicTag is string
+        && data.topicTag.size() <= 80
+        && data.questionText is string
+        && data.questionText.size() >= 1
+        && data.questionText.size() <= 4000
+        && data.isAnswered is bool
+        && (!('doctorNote' in data) || (data.doctorNote is string && data.doctorNote.size() <= 3000))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPrivateQuestion(data) {
+      return data.keys().hasAll([
+          'studentName',
+          'isAnonymous',
+          'topicTag',
+          'questionText',
+          'isAnswered',
+          'isPrivate',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'studentName',
+          'isAnonymous',
+          'topicTag',
+          'questionText',
+          'isAnswered',
+          'isPrivate',
+          'doctorNote',
+          'createdAt'
+        ])
+        && data.studentName is string
+        && data.studentName.size() >= 1
+        && data.studentName.size() <= 80
+        && data.isAnonymous is bool
+        && (!data.isAnonymous || data.studentName == 'ไม่ประสงค์ออกนาม')
+        && data.topicTag is string
+        && data.topicTag.size() <= 80
+        && data.questionText is string
+        && data.questionText.size() >= 1
+        && data.questionText.size() <= 4000
+        && data.isAnswered is bool
+        && data.isPrivate is bool
+        && data.isPrivate == true
+        && (!('doctorNote' in data) || (data.doctorNote is string && data.doctorNote.size() <= 3000))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDoctorSettings(data) {
+      return data.keys().hasAll(['pinHash', 'updatedAt'])
+        && data.keys().hasOnly(['pinHash', 'updatedAt'])
+        && data.pinHash is string
+        && data.pinHash.size() == 64
+        && data.pinHash.matches('^[a-f0-9]{64}$')
+        && data.updatedAt == request.time;
+    }
+
+    function isValidSeedMeta(data) {
+      return data.keys().hasAll(['seeded', 'seededAt'])
+        && data.keys().hasOnly(['seeded', 'seededAt'])
+        && data.seeded is bool
+        && data.seeded == true
+        && data.seededAt == request.time;
+    }
+
+    // Classroom Q&A collection (public classroom board + Doctor PIN mode)
+    match /questions/{questionId} {
+      allow get: if isValidId(questionId);
+      allow list: if resource.data.orderNumber >= 1;
+
+      allow create: if isValidId(questionId)
+        && isValidQuestion(incoming())
+        && incoming().isAnswered == false
+        && incoming().createdAt == request.time;
+
+      allow update: if isValidId(questionId)
+        && isValidQuestion(incoming())
+        && incoming().createdAt == existing().createdAt
+        && (
+          // Action: Doctor toggles answered status or records a doctor note
+          incoming().diff(existing()).affectedKeys().hasOnly(['isAnswered', 'doctorNote']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['isAnswered']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['doctorNote']) ||
+          // Action: Doctor edits question content or ordering
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'studentName',
+            'isAnonymous',
+            'topicTag',
+            'questionText',
+            'isAnswered',
+            'doctorNote',
+            'orderNumber'
+          ])
+        );
+
+      allow delete: if isValidId(questionId);
+    }
+
+    // Private questions collection (submitted by students, viewed only in Doctor Mode)
+    match /privateQuestions/{questionId} {
+      allow get: if isValidId(questionId);
+      allow list: if resource.data.createdAt > timestamp.date(2020, 1, 1);
+
+      allow create: if isValidId(questionId)
+        && isValidPrivateQuestion(incoming())
+        && incoming().isAnswered == false
+        && incoming().isPrivate == true
+        && incoming().createdAt == request.time;
+
+      allow update: if isValidId(questionId)
+        && isValidPrivateQuestion(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().isPrivate == existing().isPrivate
+        && (
+          // Action: Doctor toggles answered status or records a doctor note
+          incoming().diff(existing()).affectedKeys().hasOnly(['isAnswered', 'doctorNote']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['isAnswered']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['doctorNote']) ||
+          // Action: Doctor edits private question details
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'studentName',
+            'isAnonymous',
+            'topicTag',
+            'questionText',
+            'isAnswered',
+            'doctorNote'
+          ])
+        );
+
+      allow delete: if isValidId(questionId);
+    }
+
+    // Doctor Mode PIN configuration (stores SHA-256 hash only)
+    match /appSettings/{settingId} {
+      allow get: if settingId == 'doctor';
+      allow create, update: if settingId == 'doctor' && isValidDoctorSettings(incoming());
+    }
+
+    // One-time initial seeding sentinel
+    match /meta/{metaId} {
+      allow get: if metaId == 'seed';
+      allow create: if metaId == 'seed' && isValidSeedMeta(incoming());
+    }
+  }
+}

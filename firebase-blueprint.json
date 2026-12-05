@@ -1,0 +1,183 @@
+{
+  "entities": {
+    "Question": {
+      "title": "Question",
+      "description": "A public classroom question submitted for the mindfulness & psychology class doctor.",
+      "type": "object",
+      "properties": {
+        "orderNumber": {
+          "type": "integer",
+          "description": "Sequential display order number starting at 1."
+        },
+        "studentName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Student name or nickname, or 'ไม่ประสงค์ออกนาม' when anonymous."
+        },
+        "isAnonymous": {
+          "type": "boolean",
+          "description": "Whether the student chose to submit anonymously."
+        },
+        "topicTag": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Optional class or mindfulness topic label."
+        },
+        "questionText": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "description": "Full question text preserving line breaks."
+        },
+        "isAnswered": {
+          "type": "boolean",
+          "description": "Whether the doctor has answered the question."
+        },
+        "doctorNote": {
+          "type": "string",
+          "maxLength": 3000,
+          "description": "Optional note recorded by the doctor."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the question was created."
+        }
+      },
+      "required": [
+        "orderNumber",
+        "studentName",
+        "isAnonymous",
+        "topicTag",
+        "questionText",
+        "isAnswered",
+        "createdAt"
+      ]
+    },
+    "PrivateQuestion": {
+      "title": "PrivateQuestion",
+      "description": "A confidential student question visible only in Doctor Mode and hidden from the public group list.",
+      "type": "object",
+      "properties": {
+        "studentName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Student name or nickname, or 'ไม่ประสงค์ออกนาม' when anonymous."
+        },
+        "isAnonymous": {
+          "type": "boolean",
+          "description": "Whether the student chose to submit anonymously."
+        },
+        "topicTag": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Optional class or mindfulness topic label."
+        },
+        "questionText": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "description": "Full private question text preserving line breaks."
+        },
+        "isAnswered": {
+          "type": "boolean",
+          "description": "Whether the doctor has answered the private question."
+        },
+        "isPrivate": {
+          "type": "boolean",
+          "description": "Always true for confidential Doctor-only questions."
+        },
+        "doctorNote": {
+          "type": "string",
+          "maxLength": 3000,
+          "description": "Optional note recorded by the doctor."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the private question was created."
+        }
+      },
+      "required": [
+        "studentName",
+        "isAnonymous",
+        "topicTag",
+        "questionText",
+        "isAnswered",
+        "isPrivate",
+        "createdAt"
+      ]
+    },
+    "DoctorSettings": {
+      "title": "DoctorSettings",
+      "description": "Organizer configuration for the Doctor Mode PIN hash.",
+      "type": "object",
+      "properties": {
+        "pinHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "SHA-256 hex digest of the active Doctor Mode PIN."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last PIN update."
+        }
+      },
+      "required": [
+        "pinHash",
+        "updatedAt"
+      ]
+    },
+    "SeedMeta": {
+      "title": "SeedMeta",
+      "description": "Sentinel document ensuring initial class questions are seeded only once.",
+      "type": "object",
+      "properties": {
+        "seeded": {
+          "type": "boolean",
+          "description": "True once the 6 initial questions have been seeded."
+        },
+        "seededAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when seeding completed."
+        }
+      },
+      "required": [
+        "seeded",
+        "seededAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/questions/{questionId}": {
+      "schema": {
+        "$ref": "#/entities/Question"
+      },
+      "description": "Public classroom Q&A collection synced in real time to all students and the doctor."
+    },
+    "/privateQuestions/{questionId}": {
+      "schema": {
+        "$ref": "#/entities/PrivateQuestion"
+      },
+      "description": "Confidential questions submitted directly for Doctor Mode; never subscribed to in Student View."
+    },
+    "/appSettings/{settingId}": {
+      "schema": {
+        "$ref": "#/entities/DoctorSettings"
+      },
+      "description": "Single configuration document ('doctor') holding the SHA-256 hash of the Doctor Mode PIN."
+    },
+    "/meta/{metaId}": {
+      "schema": {
+        "$ref": "#/entities/SeedMeta"
+      },
+      "description": "Single sentinel document ('seed') preventing duplicate seeding."
+    }
+  }
+}

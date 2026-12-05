@@ -1,0 +1,6 @@
+{
+  "name": "รวบรวมคำถามให้คุณหมอ",
+  "description": "พื้นที่รวบรวมคำถามสำหรับผู้เรียนคลาสสติและจิตวิทยา (ซาเทียร์, Brainspotting, Happier) ส่งถึงคุณหมอแบบเรียลไทม์",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
